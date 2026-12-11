@@ -9,8 +9,8 @@ import styles from "../../styles/styles";
 import { TfiGallery } from "react-icons/tfi";
 import socketIO from "socket.io-client";
 import { format } from "timeago.js";
-const ENDPOINT = "https://socket-ecommerce-tu68.onrender.com/";
-const socketId = socketIO(ENDPOINT, { transports: ["websocket"] });
+const ENDPOINT = process.env.REACT_APP_SOCKET_SERVER;
+const socketId = socketIO(ENDPOINT);
 
 const DashboardMessages = () => {
   const { seller,isLoading } = useSelector((state) => state.seller);

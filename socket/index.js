@@ -2,16 +2,44 @@ const socketIO = require("socket.io");
 const http = require("http");
 const express = require("express");
 const cors = require("cors");
+
+// Load local environment variables before starting the server.
+if (process.env.NODE_ENV !== "production") {
+  require("dotenv").config({
+    path: "./.env",
+  });
+}
+
 const app = express();
 const server = http.createServer(app);
-const io = socketIO(server);
 
-require("dotenv").config({
-  path: "./.env",
-});
+// Allowed frontend origins.
+const allowedOrigins = [
+  "http://localhost:3000",
+  process.env.FRONTEND_URL,
+].filter(Boolean);
 
-app.use(cors());
+const corsOptions = {
+  origin: (origin, callback) => {
+    if (!origin || allowedOrigins.includes(origin)) {
+      return callback(null, true);
+    }
+
+    return callback(new Error(`CORS blocked for origin: ${origin}`));
+  },
+  credentials: true,
+};
+
+app.use(cors(corsOptions));
+
 app.use(express.json());
+
+const io = socketIO(server, {
+  cors: {
+    ...corsOptions,
+    methods: ["GET", "POST"],
+  },
+});
 
 app.get("/", (req, res) => {
   res.send("Hello world from socket server!");
@@ -43,7 +71,7 @@ const createMessage = ({ senderId, receiverId, text, images }) => ({
 
 io.on("connection", (socket) => {
   // when connect
-  console.log(`a user is connected`);
+  console.log("a user is connected");
 
   // take userId and socketId from user
   socket.on("addUser", (userId) => {
@@ -59,7 +87,7 @@ io.on("connection", (socket) => {
 
     const user = getUser(receiverId);
 
-    // Store the messages in the `messages` object
+    // Store the messages in the messages object
     if (!messages[receiverId]) {
       messages[receiverId] = [message];
     } else {
@@ -77,7 +105,7 @@ io.on("connection", (socket) => {
     if (messages[senderId]) {
       const message = messages[senderId].find(
         (message) =>
-          message.receiverId === receiverId && message.id === messageId
+          message.receiverId === receiverId && message.id === messageId,
       );
       if (message) {
         message.seen = true;
@@ -102,7 +130,7 @@ io.on("connection", (socket) => {
 
   //when disconnect
   socket.on("disconnect", () => {
-    console.log(`a user disconnected!`);
+    console.log("a user disconnected!");
     removeUser(socket.id);
     io.emit("getUsers", users);
   });
