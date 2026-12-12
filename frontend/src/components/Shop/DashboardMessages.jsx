@@ -44,6 +44,8 @@ const DashboardMessages = () => {
 
   useEffect(() => {
     const getConversation = async () => {
+        if (!seller?._id) return;
+
       try {
         const resonse = await axios.get(
           `${server}/conversation/get-all-conversation-seller/${seller?._id}`,
@@ -61,14 +63,35 @@ const DashboardMessages = () => {
   }, [seller, messages]);
 
   useEffect(() => {
-    if (seller) {
-      const sellerId = seller?._id;
-      socketId.emit("addUser", sellerId);
-      socketId.on("getUsers", (data) => {
+    if (!seller?._id) return;
+
+    const handleConnect = () => {
+        console.log("Socket connected successfully");
+        socketId.emit("addUser", seller._id);
+    };
+
+    const handleUsers = (data) => {
         setOnlineUsers(data);
-      });
+    };
+
+    const handleError = (error) => {
+        console.error("Socket connection failed", error.message);
+    };
+
+    socketId.on("connect", handleConnect);
+    socketId.on("getUsers", handleUsers);
+    socketId.on("connect_error", handleError);
+
+    if (socketId.connected) {
+        handleConnect();
     }
-  }, [seller]);
+
+    return () => {
+        socketId.off("connect", handleConnect);
+        socketId.off("getUsers", handleUsers);
+        socketId.off("connect_error", handleError);
+    };
+  }, [seller?._id]);
 
   const onlineCheck = (chat) => {
     const chatMembers = chat.members.find((member) => member !== seller?._id);
@@ -80,13 +103,18 @@ const DashboardMessages = () => {
   // get messages
   useEffect(() => {
     const getMessage = async () => {
+        if (!currentChat?._id) return;
+
       try {
         const response = await axios.get(
-          `${server}/message/get-all-messages/${currentChat?._id}`
+            `${server}/message/get-all-messages/${currentChat._id}`,
+            {
+                withCredentials: true,
+            }
         );
-        setMessages(response.data.messages);
+        setMessages(response.data.messages || []);
       } catch (error) {
-        console.log(error);
+        console.error("Message loading failed", error);
       }
     };
     getMessage();
@@ -96,6 +124,10 @@ const DashboardMessages = () => {
   const sendMessageHandler = async (e) => {
     e.preventDefault();
 
+    if (!seller?._id || !currentChat?._id || !newMessage.trim()) {
+       return;
+    }
+
     const message = {
       sender: seller._id,
       text: newMessage,
@@ -103,8 +135,10 @@ const DashboardMessages = () => {
     };
 
     const receiverId = currentChat.members.find(
-      (member) => member.id !== seller._id
+        (member) => member !== seller._id
     );
+
+    if (!receiverId) return;
 
     socketId.emit("sendMessage", {
       senderId: seller._id,
@@ -263,7 +297,7 @@ const MessageList = ({
   isLoading
 }) => {
   console.log(data);
-  const [user, setUser] = useState([]);
+  const [user, setUser] = useState(null);
   const navigate = useNavigate();
   const handleClick = (id) => {
     navigate(`/dashboard-messages?${id}`);
@@ -313,10 +347,21 @@ const MessageList = ({
       <div className="pl-3">
         <h1 className="text-[18px]">{user?.name}</h1>
         <p className="text-[16px] text-[#000c]">
-          {!isLoading && data?.lastMessageId !== user?._id
-            ? "You:"
-            : user?.name.split(" ")[0] + ": "}{" "}
-          {data?.lastMessage}
+            {data?.lastMessage ? (
+                <>
+                {data?.lastMessageId && (
+                    <>
+                    {data.lastMessageId === me
+                        ? "You"
+                        : user?.name?.trim().split(/\s+/)[0] || "Customer"}
+                    {": "}
+                    </>
+                )}
+                {data.lastMessage}
+                </>
+            ) : (
+                "No messages yet"
+            )}
         </p>
       </div>
     </div>
