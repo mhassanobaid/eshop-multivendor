@@ -1,24 +1,31 @@
 const express = require("express");
-const ErrorHandler = require("./middleware/error");
 const cookieParser = require("cookie-parser");
-const bodyParser = require("body-parser");
 const cors = require("cors");
+const cloudinary = require("cloudinary");
+const ErrorHandler = require("./middleware/error");
+const connectDatabase = require("./db/Database");
 
 const app = express();
 
-// Configure allowed frontend origins.
+// 1. Cloudinary configuration (moved here from server.js).
+cloudinary.config({
+  cloud_name: process.env.CLOUDINARY_NAME,
+  api_key: process.env.CLOUDINARY_API_KEY,
+  api_secret: process.env.CLOUDINARY_API_SECRET,
+});
+
+// 2. Allowed frontend origins (a trailing "/" in FRONTEND_URL is removed).
 const allowedOrigins = [
   "http://localhost:3000",
-  process.env.FRONTEND_URL,
+  process.env.FRONTEND_URL?.replace(/\/+$/, ""),
 ].filter(Boolean);
 
 const corsOptions = {
   origin: (origin, callback) => {
-    // Allow requests without an Origin header (e.g. server-to-server).
+    // Allow requests without an Origin header (e.g. server-to-server, Postman).
     if (!origin || allowedOrigins.includes(origin)) {
       return callback(null, true);
     }
-
     return callback(new Error(`CORS blocked for origin: ${origin}`));
   },
   credentials: true,
@@ -26,16 +33,12 @@ const corsOptions = {
 
 app.use(cors(corsOptions));
 
-app.use(express.json({ limit: "10mb" }));
+// 3. Body parsing with Express's built-in parsers (no separate body-parser package).
+app.use(express.json({ limit: "20mb" }));
+app.use(express.urlencoded({ extended: true, limit: "20mb" }));
 app.use(cookieParser());
 
-app.use(
-  bodyParser.urlencoded({
-    extended: true,
-    limit: "50mb",
-  }),
-);
-
+// 4. Health check: answers even if the database is down.
 app.get("/test", (req, res) => {
   res.status(200).json({
     success: true,
@@ -43,7 +46,17 @@ app.get("/test", (req, res) => {
   });
 });
 
-// Import routes after environment configuration.
+// 5. Make sure MongoDB is connected before any API route runs.
+app.use(async (req, res, next) => {
+  try {
+    await connectDatabase();
+    next();
+  } catch (error) {
+    next(error);
+  }
+});
+
+// Routes
 const user = require("./controller/user");
 const shop = require("./controller/shop");
 const product = require("./controller/product");
@@ -55,7 +68,6 @@ const conversation = require("./controller/conversation");
 const message = require("./controller/message");
 const withdraw = require("./controller/withdraw");
 
-// API routes
 app.use("/api/v2/user", user);
 app.use("/api/v2/conversation", conversation);
 app.use("/api/v2/message", message);

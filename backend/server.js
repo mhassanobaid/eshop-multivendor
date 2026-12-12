@@ -1,4 +1,8 @@
-// Load local environment variables before importing app/database modules.
+// Local entry point.
+// On Vercel, this file only exports the app; Vercel runs it as a function.
+// On your computer (or any normal server), it starts a real server on a port.
+
+// 1. Load config/.env BEFORE app.js, because app.js reads env variables when it loads.
 if (process.env.NODE_ENV !== "production") {
   require("dotenv").config({
     path: "config/.env",
@@ -7,17 +11,9 @@ if (process.env.NODE_ENV !== "production") {
 
 const app = require("./app");
 const connectDatabase = require("./db/Database");
-const cloudinary = require("cloudinary");
 
-// Cloudinary configuration
-cloudinary.config({
-  cloud_name: process.env.CLOUDINARY_NAME,
-  api_key: process.env.CLOUDINARY_API_KEY,
-  api_secret: process.env.CLOUDINARY_API_SECRET,
-});
-
-// Start application only after database connection succeeds.
-const startServer = async () => {
+// 2. Start a normal server: used locally only, not on Vercel.
+const startLocalServer = async () => {
   try {
     await connectDatabase();
 
@@ -30,19 +26,13 @@ const startServer = async () => {
     // Handle unhandled promise rejections.
     process.on("unhandledRejection", (err) => {
       console.error("Unhandled Promise Rejection:", err);
-
-      server.close(() => {
-        process.exit(1);
-      });
+      server.close(() => process.exit(1));
     });
 
     // Handle uncaught exceptions.
     process.on("uncaughtException", (err) => {
       console.error("Uncaught Exception:", err);
-
-      server.close(() => {
-        process.exit(1);
-      });
+      server.close(() => process.exit(1));
     });
   } catch (error) {
     console.error("Failed to start backend:", error);
@@ -50,4 +40,10 @@ const startServer = async () => {
   }
 };
 
-startServer();
+// 3. Vercel sets VERCEL=1 on its servers, so this runs everywhere except Vercel.
+if (!process.env.VERCEL) {
+  startLocalServer();
+}
+
+// 4. Export the app so Vercel can use it.
+module.exports = app;
